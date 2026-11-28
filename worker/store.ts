@@ -37,12 +37,47 @@ export class Workspace {
     return JSON.parse(result.results.map(row => row.data).join('')) as Project;
   }
 
+  // 创建一个可独立编辑的空团队项目。
   async create(name: string): Promise<Project> {
-    const project = { id: crypto.randomUUID(), name, revision: 0, columns: [], rows: [], pictures: [], fileColumn: null, columnOrder: {} };
+    return this.insert({ id: crypto.randomUUID(), name, revision: 0, columns: [], rows: [], pictures: [], fileColumn: null, columnOrder: {} });
+  }
+
+  // 复制已读取的项目数据，并为每张模板保存独立的原图。
+  async duplicate(source: Project, name: string, files: R2Bucket): Promise<Project> {
+    const copy: Project = { ...source, id: crypto.randomUUID(), name, revision: 0,
+      pictures: source.pictures.map(picture => ({ ...picture, id: crypto.randomUUID() })) };
+    const parts = chunks(copy);
+    const written: string[] = [];
+    try {
+      for (const [index, original] of source.pictures.entries()) {
+        const file = await files.get(assetKey(original.id));
+        if (!file) throw new InputError(`模板「${original.name}」的原图不存在，请重新上传后再复制。`, 409);
+        const key = assetKey(copy.pictures[index].id);
+        written.push(key);
+        // 逐张传输 R2 数据流，避免同时缓存大图。
+        await files.put(key, file.body);
+      }
+    } catch (error) {
+      if (written.length) {
+        try { await files.delete(written); }
+        catch (cleanupError) { console.warn('project copy cleanup failed', { id: copy.id, error: String(cleanupError) }); }
+      }
+      throw error;
+    }
+    // 入库响应异常时交由定期清理核对引用，避免误删已提交副本的文件。
+    return this.insert(copy, parts);
+  }
+
+  // 事务写入项目、数据分片及模板引用，复制成功前团队列表不会看到半成品。
+  private async insert(project: Project, parts = chunks(project)): Promise<Project> {
+    const add = this.db.prepare('INSERT INTO project_chunks VALUES (?, ?, ?)');
     await this.db.batch([
-      this.db.prepare(`INSERT INTO projects VALUES(?, ?, 0, ?, 0, 0, ?)`).bind(project.id, name, crypto.randomUUID(), Date.now()),
-      this.db.prepare(`INSERT INTO project_chunks VALUES(?, 0, ?)`).bind(project.id, JSON.stringify(project)),
-      this.db.prepare('INSERT INTO project_asset_versions VALUES (?, 0)').bind(project.id)
+      this.db.prepare('INSERT INTO projects VALUES (?, ?, ?, ?, ?, ?, ?)').bind(project.id, project.name,
+        project.revision, crypto.randomUUID(), project.pictures.length, project.rows.length, Date.now()),
+      ...parts.map((data, index) => add.bind(project.id, index, data)),
+      this.db.prepare('INSERT INTO project_assets SELECT ?, value FROM json_each(?)')
+        .bind(project.id, JSON.stringify(project.pictures.map(picture => picture.id))),
+      this.db.prepare('INSERT INTO project_asset_versions VALUES (?, ?)').bind(project.id, project.revision)
     ]);
     return project;
   }

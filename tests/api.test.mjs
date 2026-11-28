@@ -126,6 +126,47 @@ test('空库、账号、共享项目、不同尺寸模板、CSV/XLSX 和 R2 分�
   assert.equal((await query('/api/history/' + active.id + '/images/0', using('PUT', png(...dimensions[0])))).status, 204);
   const bucket = await runtime.getR2Bucket('FILES', 'swords-api');
   const db = await runtime.getD1Database('DB', 'swords-api');
+  // 使用成员账号复制有历史记录的项目，检查副本的元数据、图层绑定和独立原图。
+  const copyBody = { name: 'Team project copy', revision: project.revision };
+  const copyPath = path + '/copy';
+  assert.equal((await query(copyPath, { method: 'POST', body: copyBody })).status, 401);
+  assert.equal((await query(copyPath, { ...using('POST', copyBody), source: false })).status, 403);
+  assert.equal((await query(copyPath, using('POST', { ...copyBody, revision: project.revision - 1 }))).status, 409);
+  const copyResponse = await ok(query(copyPath, { method: 'POST', body: copyBody, session: renewed }));
+  assert.equal(copyResponse.status, 201);
+  const copied = await copyResponse.json();
+  const copiedPath = '/api/projects/' + copied.id;
+  assert.notEqual(copied.id, project.id);
+  assert.deepEqual(copied, { ...project, ...copyBody, revision: 0, id: copied.id, pictures: project.pictures.map((picture, index) =>
+    ({ ...picture, id: copied.pictures[index].id })) });
+  assert.deepEqual(await get(copiedPath, { session }), copied);
+  assert.deepEqual(await get('/api/history?projectId=' + copied.id, { session }), []);
+  assert.deepEqual((await get('/api/projects', { session })).projects.find(item => item.id === copied.id),
+    { id: copied.id, name: copyBody.name, pictures: 2, rows: 2 });
+  for (const [index, picture] of copied.pictures.entries()) {
+    const original = project.pictures[index];
+    assert.notEqual(picture.id, original.id);
+    assert.equal(await (await ok(query(copiedPath + '/pictures/' + picture.id + '/asset', { session }))).text(),
+      await (await ok(query(path + '/pictures/' + original.id + '/asset', { session }))).text());
+    assert.equal(await db.prepare('SELECT project_id FROM project_assets WHERE picture_id = ?').bind(picture.id).first('project_id'), copied.id);
+  }
+  copied.rows[0].名称 = 'Changed in copy';
+  const savedCopy = await get(copiedPath, using('PUT', copied));
+  assert.deepEqual(await get(path, { session }), project);
+
+  // 模拟第二张原图丢失，第一张已复制的原图应回收，团队列表不得出现残缺项目。
+  const missingKey = 'templates/' + project.pictures[1].id;
+  const originalBytes = await (await bucket.get(missingKey)).arrayBuffer();
+  const objectsBefore = (await bucket.list({ prefix: 'templates/' })).objects.length;
+  const projectsBefore = (await get('/api/projects', { session })).projects.length;
+  await bucket.delete(missingKey);
+  try {
+    assert.equal((await query(copyPath, using('POST', copyBody))).status, 409);
+    assert.equal((await get('/api/projects', { session })).projects.length, projectsBefore);
+    assert.equal((await bucket.list({ prefix: 'templates/' })).objects.length, objectsBefore - 1);
+  } finally {
+    await bucket.put(missingKey, originalBytes);
+  }
   await bucket.put(`archives/${run.id}/${crypto.randomUUID()}.zip`, '未提交的旧包');
   const lease = crypto.randomUUID();
   const multipart = await bucket.createMultipartUpload(`archives/${active.id}/${lease}.zip`);
@@ -172,6 +213,9 @@ test('空库、账号、共享项目、不同尺寸模板、CSV/XLSX 和 R2 分�
   assert.deepEqual(await get('/api/history?projectId=' + project.id, { session }), []);
   assert.equal((await get('/api/projects/' + other.id, { session })).name, 'Keep project');
   for (const picture of project.pictures) assert.equal(await bucket.head('templates/' + picture.id), null);
+  assert.deepEqual(await get(copiedPath, { session }), savedCopy);
+  for (const picture of copied.pictures)
+    assert.equal((await query(copiedPath + '/pictures/' + picture.id + '/asset', { session })).status, 200);
   for (const output of [run, active]) {
     for (const prefix of ['parts', 'archives']) {
       assert.equal((await bucket.list({ prefix: `${prefix}/${output.id}/` })).objects.length, 0);

@@ -66,6 +66,7 @@ function sidebar(state: EditorState) {
   </aside>`;
 }
 
+// 渲染当前团队项目的编辑视图和项目级操作。
 function projectMain(state: EditorState) {
   const { project, tab, dirty } = state;
   if (!project) return `<main class="home-empty">
@@ -78,7 +79,10 @@ function projectMain(state: EditorState) {
   return `<main class="project">
     <div class="project-head">
       <div class="title-block"><h1>${h(project.name)}</h1>
-        ${button('项目设置', 'settings', 'button subtle compact')}
+        <div class="actions wrap">
+          ${button('复制项目', 'copy-project', 'button subtle compact')}
+          ${button('项目设置', 'settings', 'button subtle compact')}
+        </div>
       </div>
       <div class="actions">
         <span id="save-state" class="muted save-state">${dirty ? '有未保存的更改' : '已保存'}</span>
@@ -106,6 +110,7 @@ export function workspace(state: EditorState) {
   <div class="workspace">${sidebar(state)}${projectMain(state)}</div>`;
 }
 
+// 渲染模板切换、代码入口、图层列表和当前模板预览。
 function editor(state: EditorState) {
   const { project, mode, previewRow, layerId, language } = state;
   const picture = project.pictures.find(p => p.id === state.pictureId);
@@ -121,7 +126,10 @@ function editor(state: EditorState) {
       ${p.id === picture?.id ? 'aria-current="true"' : ''}>
         ${h(p.name)}
       </button>`).join('')}</div>
-    ${button('+ 上传模板', 'upload')}
+    <div class="actions wrap">
+      ${picture?.layers.length ? button('模板代码', 'layer-code') : ''}
+      ${button('+ 上传模板', 'upload')}
+    </div>
   </div>
   ${picture ? `<div class="editor">
     <section class="layer-pane" aria-label="图层">

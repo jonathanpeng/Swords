@@ -1,5 +1,6 @@
 import { cell, clearAssets, guessColor, paint, replaceToken, tokens } from './render.js';
 import { checked, columnRank, h, layerForm, login, maxColumnRank, pageSize, selected, smallTable, workspace } from './views.js';
+import { applyLayerCode, layerCode } from './layer-code.js';
 import type { Box, History, Layer, Picture, Project, ProjectSummary, Row, Sheet, User } from '../shared/model.js';
 
 const root = document.querySelector<HTMLElement>('#app')!;
@@ -378,6 +379,42 @@ function settings() {
     '保存', { action: 'confirm-delete-project', label: '删除项目' }));
 }
 
+// 以当前选中的项目为复制来源，并为新项目预填可修改的名称。
+function copyProjectDialog() {
+  const project = state.project;
+  const name = project.name.slice(0, 97).replace(/[\uD800-\uDBFF]$/, '').trimEnd() + ' 副本';
+  modal('复制项目', form('copy-project', `<p>从「${h(project.name)}」复制模板、图层绑定和参数表。</p>
+    <label>副本名称<input name="name" maxlength="100" value="${h(name)}" required autofocus></label>`, '创建副本'));
+}
+
+// 打开当前模板的图层代码，可直接编辑，也可从其他模板粘贴。
+function layerCodeDialog() {
+  const image = picture();
+  modal('模板代码', form('layer-code', `<p class="muted">当前模板「${h(image.name)}」。每行填写图层编号、名称和文字内容。图形图层填写前两项，参数写作 <code>{{字段名}}</code>。</p>
+    <label>图层代码<textarea id="layer-code" class="layer-code-input" name="code" rows="12" wrap="off" spellcheck="false" required>${h(layerCode(image.layers))}</textarea></label>
+    <div class="layer-code-tools">
+      <label>匹配方式<select name="match">
+        <option value="id">按图层编号</option><option value="name">按相同的图层名称</option>
+        <option value="order">按目标模板代码顺序</option></select></label>
+      <button type="button" class="button" data-action="copy-layer-code">复制代码</button>
+    </div><p class="muted" id="code-copy-status" role="status" hidden></p>`, '解析并保存'));
+}
+
+// 复制当前代码。剪贴板受限时选中文字，便于使用系统快捷键。
+async function copyLayerCode() {
+  const input = dialog.querySelector<HTMLTextAreaElement>('#layer-code');
+  const status = dialog.querySelector<HTMLElement>('#code-copy-status');
+  try {
+    await navigator.clipboard.writeText(input.value);
+    status.textContent = '已复制模板代码。';
+  } catch {
+    input.focus();
+    input.select();
+    status.textContent = '已选中代码，可以使用系统快捷键复制。';
+  }
+  status.hidden = false;
+}
+
 function columnForm(key = null) {
   const project = state.project;
   const ranks = columnRanks(project);
@@ -483,6 +520,9 @@ async function accounts() {
 
 const actions: Record<string, (id?: string) => unknown> = {
   close: () => dialog.close(),
+  'copy-project': copyProjectDialog,
+  'layer-code': layerCodeDialog,
+  'copy-layer-code': copyLayerCode,
   'new-project': () => modal('新建项目', form('project',
     '<label>项目名称<input name="name" maxlength="100" placeholder="例如，产品规格图" required></label>', '创建项目')),
   'open-project': async id => {
@@ -633,6 +673,32 @@ const forms: Record<string, (data: FormData) => unknown> = {
     const project = await post('/projects', { name: data.get('name') });
     dialog.close();
     useProject(project);
+  },
+  // 先将当前草稿存入原项目，再打开包含该版本数据的副本。
+  'copy-project': async data => {
+    await save(false);
+    const project = await post(scope() + '/copy', { name: data.get('name'), revision: state.project.revision });
+    dialog.close();
+    useProject(project);
+    announce('已创建项目副本。');
+  },
+  // 暂存解析结果，通过现有项目保存流程校验字段和版本，失败时保留之前的草稿。
+  'layer-code': async data => {
+    const original = state.project;
+    const wasDirty = state.dirty;
+    const image = picture();
+    const layers = applyLayerCode(image.layers, String(data.get('code') ?? ''), String(data.get('match') ?? ''));
+    state.project = { ...original, pictures: original.pictures.map(item => item.id === image.id ? { ...item, layers } : item) };
+    state.dirty = true;
+    try { await save(false, false); }
+    catch (error) {
+      state.project = original;
+      state.dirty = wasDirty;
+      throw error;
+    }
+    dialog.close();
+    draw();
+    announce('模板代码已保存。');
   },
   settings: data => {
     state.project.name = String(data.get('name') ?? '').trim();

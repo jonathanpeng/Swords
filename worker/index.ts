@@ -86,6 +86,11 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         : json({ message: '项目已删除，部分文件暂未清理。' }, { status: 202 });
     }
   }
+  if (section === 'copy' && !child && method === 'POST') {
+    const input = await readJson(request, 4096);
+    checkRevision(project, revision(input.revision));
+    return json(await workspace.duplicate(project, text(input.name, '副本名称'), env.FILES), { status: 201 });
+  }
   if (section === 'pictures') {
     if (!child && method === 'POST') {
       if (project.pictures.length >= maxAssets) throw new InputError(`每个项目最多 ${maxAssets} 张模板。`);
