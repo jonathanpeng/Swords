@@ -1,0 +1,36 @@
+{
+  "name": "swords",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build:pages": "tsc -p tsconfig.frontend.json && node scripts/pages.mjs",
+    "dev": "pnpm run build:pages && node scripts/dev.mjs",
+    "check": "tsc -p tsconfig.json && tsc -p tsconfig.frontend.json --noEmit",
+    "test": "pnpm run build:pages && node --test tests/*.test.mjs",
+    "dev:api": "cf dev",
+    "deploy:api": "cf deploy"
+  },
+  "dependencies": {
+    "@tesseract.js-data/chi_sim": "^1.0.0",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/por": "^1.0.0",
+    "@xmldom/xmldom": "^0.9.0",
+    "@zip.js/zip.js": "^2.8.0",
+    "fflate": "^0.8.2",
+    "tesseract.js": "latest"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.0-rc.5",
+    "@cloudflare/workers-types": "latest",
+    "@types/node": "^24.0.0",
+    "cf": "latest",
+    "esbuild": "^0.27.0",
+    "miniflare": "latest",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.8"
+  }
+}

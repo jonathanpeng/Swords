@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#153b32">
+  <title>Swords · 图片批量工作台</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/frontend/app.js"></script>
+</head>
+<body>
+  <div id="app"><main class="splash">正在连接 Swords…</main></div>
+  <div id="notice" role="status" aria-live="polite" hidden></div>
+  <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+  <input id="pictures-file" type="file" multiple accept=".png,.jpg,.jpeg,.svg" hidden>
+  <input id="table-file" type="file" accept=".csv,.xlsx" hidden>
+</body>
+</html>
