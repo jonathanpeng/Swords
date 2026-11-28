@@ -83,6 +83,10 @@ test('空库、账号、共享项目、不同尺寸模板、CSV/XLSX 和 R2 分�
   project = await get(path, using('PUT', draft));
   assert.deepEqual(project.columns, ['编号', '名称', '展示']);
   assert.equal((await query(path, using('PUT', draft))).status, 409);
+  // 模拟编辑行号后的保存，验证重新读取、表格导出及生成均使用新顺序。
+  project = await get(path, using('PUT', { ...project, rows: [...project.rows].reverse() }));
+  assert.deepEqual(project.rows.map(row => row.编号), ['0002', '0001']);
+  assert.deepEqual((await get(path, { session })).rows, project.rows);
   const xlsx = await (await ok(query(path + '/table/xlsx', { session }))).arrayBuffer();
   const xml = strFromU8(unzipSync(new Uint8Array(xlsx))['xl/worksheets/sheet1.xml']);
   assert.match(xml, /0001/);
@@ -90,7 +94,7 @@ test('空库、账号、共享项目、不同尺寸模板、CSV/XLSX 和 R2 分�
   imported.set('file', new File([xlsx], 'export.xlsx'));
   assert.deepEqual(await get(path + '/table/preview', using('POST', imported)), { columns: project.columns, rows: project.rows });
 
-  const selection = { revision: project.revision, pictureIds: [first.id, second.id], rows: [0] };
+  const selection = { revision: project.revision, pictureIds: [first.id, second.id], rows: [1] };
   const run = await get(path + '/generation', using('POST', selection));
   assert.equal(run.outputs.length, 2);
   assert.deepEqual(run.outputs.map(({ width, height }) => [width, height]), dimensions);

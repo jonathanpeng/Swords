@@ -15,8 +15,10 @@ export const disabled = condition => condition ? ' disabled' : '';
 
 const identity = `<span class="mark" aria-hidden="true"></span><span>Swords</span>`;
 const button = (title, action, className = 'button') => `<button type="button" class="${className}" data-action="${action}">${title}</button>`;
+const editTableIcon = '<path d="m4 16-.8 4 4-.8L19 7.4a2 2 0 0 0-2.8-2.8L4 16Zm10.5-9.5 2.8 2.8"/>';
 const tableIcons = {
-  'edit-column': '<path d="m4 16-.8 4 4-.8L19 7.4a2 2 0 0 0-2.8-2.8L4 16Zm10.5-9.5 2.8 2.8"/>',
+  'edit-column': editTableIcon,
+  'edit-row': editTableIcon,
   'remove-column': '<path d="M4 7h16m-10 0V4h4v3M6 7l1 13h10l1-13m-8 4v5m4-5v5"/>',
   'preview-row': '<path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>'
 };
@@ -242,6 +244,7 @@ export function layerForm(layer: Layer | null, picture: Picture, columns: string
   </div>`;
 }
 
+// 渲染可编辑行号、分页和数据单元格。
 function dataTable(state: EditorState) {
   const { project, page } = state;
   const pages = Math.max(1, Math.ceil(project.rows.length / pageSize));
@@ -259,7 +262,7 @@ function dataTable(state: EditorState) {
     ${project.columns.length || project.rows.length ? `
       <div class="table-scroll" tabindex="0" aria-label="在线参数表">
         <table class="param-table">
-          <thead><tr><th scope="col" class="row-number">行</th>${project.columns.map((key, index) =>
+          <thead><tr><th scope="col" class="row-number">行号</th>${project.columns.map((key, index) =>
             `<th scope="col" aria-label="${h(key)}"><div class="field-heading">
               <span>${h(key)}${project.fileColumn === key ? '<small>文件名</small>' : ''}</span>
               <small title="排序号">${columnRank(project, key, index)}</small>
@@ -270,6 +273,7 @@ function dataTable(state: EditorState) {
           <tbody>${project.rows.slice(start, start + pageSize).map((row, i) => {
             const index = start + i;
             return `<tr><th scope="row" class="row-number"><div class="row-number-content">${index + 1}
+              ${tableIcon('edit-row', index, `编辑第 ${index + 1} 行的行号`)}
               ${tableIcon('preview-row', index, `预览第 ${index + 1} 行`, !project.pictures.length)}</div></th>${project.columns.map((key, col) =>
               `<td><input data-row="${index}" data-col="${col}" maxlength="1500" aria-label="第 ${index + 1} 行 ${h(key)}" value="${h(cell(row, key).replace(/[\r\n]+/g, ' '))}"></td>`).join('')}
               <td class="row-actions"><button type="button" class="button subtle danger compact" data-action="remove-row" data-id="${index}" aria-label="移除第 ${index + 1} 行">移除</button></td></tr>`;

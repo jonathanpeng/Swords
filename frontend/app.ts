@@ -143,15 +143,16 @@ function trackColumns() {
   Object.assign(state.project, orderColumns(state.project, [...columns]));
 }
 
-async function save(report = true, redraw = true) {
-  if (!state.dirty) return;
+// 保存团队项目，行号编辑可直接提交重排后的整张表。
+async function save(report = true, redraw = true, rows?: Row[]) {
+  if (!state.dirty && !rows) return;
   trackColumns();
   const project = state.project;
   root.inert = true;
   try {
     state.project = await put(scope(), {
       name: project.name, revision: project.revision, fileColumn: project.fileColumn,
-      columns: project.columns, columnOrder: project.columnOrder, rows: project.rows,
+      columns: project.columns, columnOrder: project.columnOrder, rows: rows ?? project.rows,
       pictures: project.pictures.map(({ id, name, layers }) => ({ id, name, layers }))
     });
   } finally {
@@ -620,6 +621,16 @@ const actions: Record<string, (id?: string) => unknown> = {
       ${project.fileColumn === key ? '<p>生成文件名将改用行号。</p>' : ''}`, '删除字段'));
   },
   'add-row': addRow,
+  // 用整张表的行号指定这条记录的新位置。
+  'edit-row': id => {
+    const rowNumber = Number(id) + 1;
+    const count = state.project.rows.length;
+    modal(`编辑第 ${rowNumber} 行的行号`, form('row-position', `
+      <input type="hidden" name="from" value="${rowNumber}">
+      <label>新行号<input type="number" name="position" value="${rowNumber}" min="1" max="${count}" step="1"
+        aria-describedby="row-position-help" required autofocus></label>
+      <p id="row-position-help" class="muted">输入 1 到 ${count}。保存后，此行会移到新行号，其余行顺次调整。</p>`, '保存行号'));
+  },
   'remove-row': id => {
     state.project.rows.splice(Number(id), 1);
     state.page = Math.min(state.page, Math.max(0, Math.ceil(state.project.rows.length / pageSize) - 1));
@@ -786,6 +797,28 @@ const forms: Record<string, (data: FormData) => unknown> = {
     markDirty();
     dialog.close();
     draw();
+  },
+  // 移动整条记录，保存成功后跳到目标页，并继续预览原来选中的记录。
+  'row-position': async data => {
+    const { rows } = state.project;
+    const from = Number(data.get('from')) - 1;
+    const to = Number(data.get('position')) - 1;
+    if (![from, to].every(index => Number.isInteger(index) && index >= 0 && index < rows.length))
+      throw new Error(`行号须为 1 到 ${rows.length} 的整数。`);
+    if (from === to) { dialog.close(); return; }
+
+    const preview = rows[state.previewRow];
+    const ordered = rows.slice();
+    const [moved] = ordered.splice(from, 1);
+    ordered.splice(to, 0, moved);
+    // 用副本提交顺序，保存失败时原表和未保存的单元格编辑仍可继续使用。
+    await save(false, false, ordered);
+    state.previewRow = ordered.indexOf(preview);
+    state.page = Math.floor(to / pageSize);
+    dialog.close();
+    draw();
+    root.querySelector<HTMLElement>(`[data-action="edit-row"][data-id="${to}"]`)?.focus();
+    announce(`已将第 ${from + 1} 行移到第 ${to + 1} 行并保存。`);
   },
   'replace-table': async () => {
     const project = state.project;
