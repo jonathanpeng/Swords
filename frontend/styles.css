@@ -237,8 +237,7 @@ dialog::backdrop { background: #10282099; }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 20px; border-bottom: 1px solid var(--border); }
 .dialog-body { padding: 16px 20px 20px; }
 .dialog-actions { display: flex; align-items: center; justify-content: end; gap: 8px; flex-wrap: wrap; }
-[data-form="settings"] .dialog-actions { justify-content: flex-start; }
-.delete-project-button { margin-inline-start: auto; }
+.dialog-leading-action { margin-inline-end: auto; }
 .dialog-body fieldset { border: 1px solid var(--border); border-radius: 6px; min-width: 0; max-height: 250px; overflow: auto; }
 .dialog-body legend { font-weight: 600; font-size: .875rem; }
 .dialog-body p, .review-issues { font-size: .9375rem; }

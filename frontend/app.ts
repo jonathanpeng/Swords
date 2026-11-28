@@ -168,16 +168,16 @@ function modal(title, body) {
   if (!dialog.open) dialog.showModal();
 }
 
-// 渲染弹窗表单，项目设置将保存和取消放在左侧。
-function form(name: string, content: string, label = '保存') {
+// 渲染弹窗表单，设置弹窗可在底部左侧放置删除或移除按钮。
+function form(name: string, content: string, label = '保存', destructive?: { action: string; label: string }) {
   const cancel = '<button class="button" type="button" data-action="close">取消</button>';
   const submit = `<button class="button ${name.startsWith('delete-') ? 'danger' : 'primary'}" type="submit">${label}</button>`;
-  const actions = name === 'settings'
-    ? `${submit}${cancel}<button class="button danger delete-project-button" type="button" data-action="confirm-delete-project">删除项目</button>`
-    : cancel + submit;
+  const leadingAction = destructive
+    ? `<button class="button danger dialog-leading-action" type="button" data-action="${h(destructive.action)}">${h(destructive.label)}</button>`
+    : '';
   return `<form class="dialog-body stack" data-form="${name}">${content}
       <p class="inline-error" role="alert" hidden></p>
-      <div class="dialog-actions">${actions}</div></form>`;
+      <div class="dialog-actions">${leadingAction}${cancel}${submit}</div></form>`;
 }
 
 function columnName(value) {
@@ -368,12 +368,14 @@ function displayImport(table: Sheet) {
     ${smallTable(table)}`, '替换并保存'));
 }
 
+// 打开项目设置并在左侧提供删除项目入口。
 function settings() {
   trackColumns();
   const project = state.project;
   modal('项目设置', form('settings', `<label>项目名称<input name="name" maxlength="100" value="${h(project.name)}" required></label>
     <label>生成文件名<select name="fileColumn"><option value="">使用数据行号</option>
-    ${project.columns.map(key => `<option value="${h(key)}"${selected(key === project.fileColumn)}>${h(key)}</option>`).join('')}</select></label>`));
+    ${project.columns.map(key => `<option value="${h(key)}"${selected(key === project.fileColumn)}>${h(key)}</option>`).join('')}</select></label>`,
+    '保存', { action: 'confirm-delete-project', label: '删除项目' }));
 }
 
 function columnForm(key = null) {
@@ -527,9 +529,10 @@ const actions: Record<string, (id?: string) => unknown> = {
   'mark-text': () => { state.mode = 'replace'; draw(); root.querySelector('#artboard')?.scrollIntoView({ block: 'nearest' }); },
   'cancel-box': () => { state.mode = null; selection = null; draw(); },
   ocr: () => recognize(),
+  // 打开模板设置并在左侧提供移除模板入口。
   'picture-settings': () => modal('模板设置', form('picture-settings',
-    `<label>模板名称<input name="name" maxlength="100" value="${h(picture().name)}" required></label>
-    <div>${'<button class="button subtle danger" type="button" data-action="confirm-remove-picture">移除模板</button>'}</div>`)),
+    `<label>模板名称<input name="name" maxlength="100" value="${h(picture().name)}" required></label>`,
+    '保存', { action: 'confirm-remove-picture', label: '移除模板' })),
   'confirm-remove-picture': () => modal('移除模板', form('remove-picture',
     `<p>从项目移除「${h(picture().name)}」。参数表和已经生成的图片包将保留。</p>`, '移除模板')),
   // 确认删除范围，并让键盘焦点落到取消按钮。
